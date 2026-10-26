@@ -1,0 +1,762 @@
+openapi: 3.1.0
+info:
+  title: Model Portfolio Centralized Operations Engine API
+  version: 0.1.0
+  description: >-
+    Contract-first API for the Alts-first MVP. It coordinates model instructions,
+    participant decisions, lifecycle events, reconciliation, and audit history. It
+    does not execute trades or make suitability decisions.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development
+tags:
+  - name: Models
+  - name: Instructions
+  - name: Dashboard
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+  /models:
+    get:
+      tags: [Models]
+      operationId: listModels
+      parameters:
+        - $ref: "#/components/parameters/ParticipantId"
+      responses:
+        "200":
+          description: Models visible to the participant.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModelPortfolio"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Models]
+      operationId: createModel
+      parameters:
+        - $ref: "#/components/parameters/ParticipantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateModelRequest"
+      responses:
+        "201":
+          description: Model created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelPortfolio"
+        default:
+          $ref: "#/components/responses/Error"
+  /models/{modelId}/versions:
+    get:
+      tags: [Models]
+      operationId: listModelVersions
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ParticipantId"
+      responses:
+        "200":
+          description: Version history, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ModelVersion"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [Models]
+      operationId: createModelVersion
+      parameters:
+        - $ref: "#/components/parameters/ModelId"
+        - $ref: "#/components/parameters/ParticipantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateModelVersionRequest"
+      responses:
+        "201":
+          description: Draft version created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelVersion"
+        "422":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /model-versions/{modelVersionId}/publish:
+    post:
+      tags: [Models]
+      operationId: publishModelVersion
+      parameters:
+        - $ref: "#/components/parameters/ModelVersionId"
+        - $ref: "#/components/parameters/ParticipantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishModelVersionRequest"
+      responses:
+        "200":
+          description: Version published and recipient instructions created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishResult"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /instructions:
+    get:
+      tags: [Instructions]
+      operationId: listInstructions
+      parameters:
+        - $ref: "#/components/parameters/ParticipantId"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/InstructionStatus"
+        - name: modelId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Instructions visible to the participant.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InstructionSummary"
+        default:
+          $ref: "#/components/responses/Error"
+  /instructions/{instructionId}:
+    get:
+      tags: [Instructions]
+      operationId: getInstruction
+      parameters:
+        - $ref: "#/components/parameters/InstructionId"
+        - $ref: "#/components/parameters/ParticipantId"
+      responses:
+        "200":
+          description: Instruction detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instruction"
+        "404":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /instructions/{instructionId}/acknowledgements:
+    post:
+      tags: [Instructions]
+      operationId: acknowledgeInstruction
+      parameters:
+        - $ref: "#/components/parameters/InstructionId"
+        - $ref: "#/components/parameters/ParticipantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcknowledgementRequest"
+      responses:
+        "201":
+          description: Instruction acknowledged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstructionActionResult"
+        "409":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /instructions/{instructionId}/decisions:
+    post:
+      tags: [Instructions]
+      operationId: decideInstruction
+      parameters:
+        - $ref: "#/components/parameters/InstructionId"
+        - $ref: "#/components/parameters/ParticipantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionRequest"
+      responses:
+        "201":
+          description: Decision recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstructionActionResult"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /instructions/{instructionId}/lifecycle-events:
+    post:
+      tags: [Instructions]
+      operationId: createLifecycleEvent
+      parameters:
+        - $ref: "#/components/parameters/InstructionId"
+        - $ref: "#/components/parameters/ParticipantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLifecycleEventRequest"
+      responses:
+        "201":
+          description: Lifecycle event recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstructionActionResult"
+        "409":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /instructions/{instructionId}/reconciliations:
+    post:
+      tags: [Instructions]
+      operationId: reconcileInstruction
+      parameters:
+        - $ref: "#/components/parameters/InstructionId"
+        - $ref: "#/components/parameters/ParticipantId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReconciliationRequest"
+      responses:
+        "201":
+          description: Reconciliation result recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstructionActionResult"
+        "409":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /instructions/{instructionId}/timeline:
+    get:
+      tags: [Instructions]
+      operationId: getInstructionTimeline
+      parameters:
+        - $ref: "#/components/parameters/InstructionId"
+        - $ref: "#/components/parameters/ParticipantId"
+      responses:
+        "200":
+          description: Immutable audit events in occurrence order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditEvent"
+        default:
+          $ref: "#/components/responses/Error"
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboardSummary
+      parameters:
+        - $ref: "#/components/parameters/ParticipantId"
+      responses:
+        "200":
+          description: Operational metrics for the demo dashboard.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  parameters:
+    ParticipantId:
+      name: X-Participant-Id
+      in: header
+      required: true
+      description: Demo participant context. Replace with authenticated claims in production.
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    ModelId:
+      name: modelId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ModelVersionId:
+      name: modelVersionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    InstructionId:
+      name: instructionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Error:
+      description: Request failed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    CreateModelRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 500
+    ModelPortfolio:
+      type: object
+      required: [id, name, strategistParticipantId, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        strategistParticipantId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    CreateModelVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [version, effectiveAt, allocations]
+      properties:
+        version:
+          type: string
+          pattern: "^[0-9]+\\.[0-9]+$"
+        effectiveAt:
+          type: string
+          format: date-time
+        rationale:
+          type: string
+          maxLength: 1000
+        allocations:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AllocationInput"
+    AllocationInput:
+      type: object
+      additionalProperties: false
+      required: [productId, productName, assetClass, targetWeight, intentType]
+      properties:
+        productId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        productName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        assetClass:
+          $ref: "#/components/schemas/AssetClass"
+        targetWeight:
+          $ref: "#/components/schemas/Weight"
+        intentType:
+          type: string
+          enum: [TARGET_HOLDING, COMMITMENT_TARGET, PACING_TARGET]
+    ModelVersion:
+      type: object
+      required: [id, modelId, version, effectiveAt, status, allocations, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        modelId:
+          type: string
+          format: uuid
+        version:
+          type: string
+        effectiveAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [DRAFT, PUBLISHED, SUPERSEDED]
+        rationale:
+          type: string
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/AllocationInput"
+        createdAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: string
+          format: date-time
+    PublishModelVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [recipientParticipantIds, acknowledgementDueAt]
+      properties:
+        recipientParticipantIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        acknowledgementDueAt:
+          type: string
+          format: date-time
+    PublishResult:
+      type: object
+      required: [modelVersion, instructionIds]
+      properties:
+        modelVersion:
+          $ref: "#/components/schemas/ModelVersion"
+        instructionIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    InstructionStatus:
+      type: string
+      enum:
+        - PUBLISHED
+        - ACKNOWLEDGED
+        - UNDER_REVIEW
+        - APPROVED
+        - APPROVED_WITH_EXCEPTION
+        - REJECTED
+        - IN_PROGRESS
+        - RECONCILED
+    InstructionSummary:
+      type: object
+      required: [id, modelId, modelVersionId, modelName, version, recipientParticipantId, status, dueAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        modelId:
+          type: string
+          format: uuid
+        modelVersionId:
+          type: string
+          format: uuid
+        modelName:
+          type: string
+        version:
+          type: string
+        recipientParticipantId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/InstructionStatus"
+        dueAt:
+          type: string
+          format: date-time
+        unresolvedExceptionCount:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
+    Instruction:
+      allOf:
+        - $ref: "#/components/schemas/InstructionSummary"
+        - type: object
+          required: [modelVersion, lifecycleEvents, reconciliations]
+          properties:
+            modelVersion:
+              $ref: "#/components/schemas/ModelVersion"
+            decision:
+              $ref: "#/components/schemas/DecisionRecord"
+            lifecycleEvents:
+              type: array
+              items:
+                $ref: "#/components/schemas/LifecycleEvent"
+            reconciliations:
+              type: array
+              items:
+                $ref: "#/components/schemas/ReconciliationRecord"
+    AcknowledgementRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        comment:
+          type: string
+          maxLength: 500
+    DecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reasonCode]
+      properties:
+        decision:
+          type: string
+          enum: [APPROVE, APPROVE_WITH_EXCEPTION, REJECT]
+        reasonCode:
+          type: string
+          enum: [NONE, ELIGIBILITY, LIQUIDITY, PRODUCT_RESTRICTION, TIMING, DATA_QUALITY, OTHER]
+        comment:
+          type: string
+          maxLength: 1000
+    DecisionRecord:
+      allOf:
+        - $ref: "#/components/schemas/DecisionRequest"
+        - type: object
+          required: [decidedAt, actorParticipantId]
+          properties:
+            decidedAt:
+              type: string
+              format: date-time
+            actorParticipantId:
+              type: string
+              format: uuid
+    CreateLifecycleEventRequest:
+      type: object
+      additionalProperties: false
+      required: [eventType, productId, effectiveAt, amount, currency]
+      properties:
+        eventType:
+          type: string
+          enum: [COMMITMENT, CAPITAL_CALL, DISTRIBUTION, VALUATION]
+        productId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        effectiveAt:
+          type: string
+          format: date-time
+        amount:
+          $ref: "#/components/schemas/MoneyAmount"
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        externalReference:
+          type: string
+          maxLength: 128
+    LifecycleEvent:
+      allOf:
+        - $ref: "#/components/schemas/CreateLifecycleEventRequest"
+        - type: object
+          required: [id, recordedAt, actorParticipantId]
+          properties:
+            id:
+              type: string
+              format: uuid
+            recordedAt:
+              type: string
+              format: date-time
+            actorParticipantId:
+              type: string
+              format: uuid
+    ReconciliationRequest:
+      type: object
+      additionalProperties: false
+      required: [productId, asOfDate, expectedAmount, actualAmount, currency]
+      properties:
+        productId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        asOfDate:
+          type: string
+          format: date
+        expectedAmount:
+          $ref: "#/components/schemas/MoneyAmount"
+        actualAmount:
+          $ref: "#/components/schemas/MoneyAmount"
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        comment:
+          type: string
+          maxLength: 500
+    ReconciliationRecord:
+      allOf:
+        - $ref: "#/components/schemas/ReconciliationRequest"
+        - type: object
+          required: [id, variance, status, recordedAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            variance:
+              $ref: "#/components/schemas/MoneyAmount"
+            status:
+              type: string
+              enum: [MATCHED, VARIANCE]
+            recordedAt:
+              type: string
+              format: date-time
+    InstructionActionResult:
+      type: object
+      required: [instructionId, status, eventId, occurredAt]
+      properties:
+        instructionId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/InstructionStatus"
+        eventId:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+    AuditEvent:
+      type: object
+      required: [eventId, instructionId, eventType, actorParticipantId, occurredAt, payload]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        instructionId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum:
+            - MODEL_VERSION_PUBLISHED
+            - INSTRUCTION_ACKNOWLEDGED
+            - INSTRUCTION_DECIDED
+            - LIFECYCLE_EVENT_RECORDED
+            - RECONCILIATION_RECORDED
+        actorParticipantId:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          additionalProperties: true
+    DashboardSummary:
+      type: object
+      required: [openInstructions, overdueAcknowledgements, unresolvedExceptions, reconciliationRate, medianPublishToAcknowledgeMinutes]
+      properties:
+        openInstructions:
+          type: integer
+          minimum: 0
+        overdueAcknowledgements:
+          type: integer
+          minimum: 0
+        unresolvedExceptions:
+          type: integer
+          minimum: 0
+        reconciliationRate:
+          $ref: "#/components/schemas/Weight"
+        medianPublishToAcknowledgeMinutes:
+          type: integer
+          minimum: 0
+    AssetClass:
+      type: string
+      enum: [PUBLIC_EQUITY, FIXED_INCOME, CASH, PRIVATE_EQUITY, PRIVATE_CREDIT, REAL_ASSETS, HEDGE_FUND, OTHER]
+    Weight:
+      type: string
+      pattern: "^(0(\\.[0-9]{1,6})?|1(\\.0{1,6})?)$"
+      examples: ["0.250000"]
+    MoneyAmount:
+      type: string
+      pattern: "^-?[0-9]+(\\.[0-9]{1,2})?$"
+      examples: ["1250000.00"]
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, message, traceId]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          examples: [INVALID_STATE_TRANSITION]
+        message:
+          type: string
+        traceId:
+          type: string
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            required: [field, code, message]
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
