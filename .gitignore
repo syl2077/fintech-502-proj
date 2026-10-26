@@ -17,3 +17,6 @@ coverage/
 *.pyc
 .idea/
 .vscode/
+.codex-build/
+.codex-finalizer/
+*.tsbuildinfo
