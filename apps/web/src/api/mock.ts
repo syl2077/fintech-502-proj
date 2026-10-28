@@ -16,7 +16,7 @@ import { PARTICIPANTS } from "./domain";
 
 const MODEL_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const VERSION_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const PRODUCT_ID = "ALT-PC-2026";
+const PRODUCT_ID = "ALT-PC-EVERGREEN-II";
 
 const now = () => new Date().toISOString();
 const relativeIso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
@@ -28,8 +28,8 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, 160));
 
 const model: ModelPortfolio = {
   id: MODEL_ID,
-  name: "Northstar Private Markets Allocation",
-  description: "Institutional alternative allocation with commitment pacing guidance.",
+  name: "Harbor Alternatives Liquidity Model",
+  description: "Alternative-investment allocation with explicit liquidity-bucket controls.",
   strategistParticipantId: PARTICIPANTS[0].id,
   createdAt: relativeIso(-720),
 };
@@ -40,27 +40,27 @@ const publishedVersion: ModelVersion = {
   version: "2.0",
   effectiveAt: relativeIso(72),
   status: "PUBLISHED",
-  rationale: "Increase private credit exposure while preserving the liquidity sleeve.",
+  rationale: "Preserve the Q4 liquidity bucket while maintaining the strategic private-credit allocation.",
   allocations: [
     {
       productId: PRODUCT_ID,
-      productName: "Northstar Private Credit Fund IV",
+      productName: "Evergreen Private Credit Fund II",
       assetClass: "PRIVATE_CREDIT",
-      targetWeight: "0.250000",
+      targetWeight: "0.300000",
       intentType: "COMMITMENT_TARGET",
     },
     {
-      productId: "EQ-GLOBAL-01",
-      productName: "Global Equity Core",
-      assetClass: "PUBLIC_EQUITY",
-      targetWeight: "0.550000",
-      intentType: "TARGET_HOLDING",
+      productId: "ALT-PE-SECONDARY-III",
+      productName: "Secondary Opportunities Fund III",
+      assetClass: "PRIVATE_EQUITY",
+      targetWeight: "0.200000",
+      intentType: "COMMITMENT_TARGET",
     },
     {
       productId: "CASH-USD-01",
-      productName: "USD Liquidity Reserve",
+      productName: "Treasury Liquidity Sleeve",
       assetClass: "CASH",
-      targetWeight: "0.200000",
+      targetWeight: "0.500000",
       intentType: "TARGET_HOLDING",
     },
   ],
@@ -96,7 +96,7 @@ const initialInstructions: Instruction[] = [
     decision: {
       decision: "APPROVE_WITH_EXCEPTION",
       reasonCode: "LIQUIDITY",
-      comment: "Commitment capped at $1.25m until the next liquidity review.",
+      comment: "Redemption terms require confirmation before the Q4 liquidity bucket can be treated as available.",
       actorParticipantId: PARTICIPANTS[1].id,
       decidedAt: relativeIso(-30),
     },
@@ -107,12 +107,12 @@ const initialInstructions: Instruction[] = [
     lifecycleEvents: [
       {
         id: "d1111111-1111-4111-8111-111111111111",
-        eventType: "CAPITAL_CALL",
+        eventType: "DISTRIBUTION",
         productId: PRODUCT_ID,
         effectiveAt: relativeIso(-120),
         amount: "500000.00",
         currency: "USD",
-        externalReference: "CALL-2026-014",
+        externalReference: "DST-2026-014",
         recordedAt: relativeIso(-121),
         actorParticipantId: PARTICIPANTS[2].id,
       },
@@ -293,7 +293,7 @@ export const createMockApiClient = (participantId: string): ApiClient => ({
     await wait();
     const role = PARTICIPANTS.find((item) => item.id === participantId)?.role;
     return instructions.filter((item) => {
-      const visible = role === "strategist" || role === "auditor" || role === "operations" || item.recipientParticipantId === participantId;
+      const visible = role === "strategist" || role === "operations" || item.recipientParticipantId === participantId;
       return visible && (!filters.status || item.status === filters.status) && (!filters.modelId || item.modelId === filters.modelId);
     });
   },

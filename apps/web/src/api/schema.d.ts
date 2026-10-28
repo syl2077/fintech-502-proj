@@ -299,7 +299,7 @@ export interface components {
         };
         CreateLifecycleEventRequest: {
             /** @enum {string} */
-            eventType: "COMMITMENT" | "CAPITAL_CALL" | "DISTRIBUTION" | "VALUATION";
+            eventType: "COMMITMENT" | "CAPITAL_CALL" | "DISTRIBUTION" | "REDEMPTION" | "VALUATION";
             productId: string;
             /** Format: date-time */
             effectiveAt: string;

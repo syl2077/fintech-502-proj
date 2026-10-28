@@ -5,7 +5,7 @@ import { PARTICIPANTS } from "./domain";
 describe("contract-compatible mock workflow", () => {
   beforeEach(() => resetMockData());
 
-  it("preserves the publish-to-reconciliation audit chain", async () => {
+  it("preserves the publish-to-redemption-exception audit chain", async () => {
     const strategist = createMockApiClient(PARTICIPANTS[0].id);
     const platform = createMockApiClient(PARTICIPANTS[1].id);
     const operations = createMockApiClient(PARTICIPANTS[2].id);
@@ -17,8 +17,8 @@ describe("contract-compatible mock workflow", () => {
       rationale: "Contract test version.",
       allocations: [
         {
-          productId: "ALT-PC-2026",
-          productName: "Northstar Private Credit Fund IV",
+          productId: "ALT-PC-EVERGREEN-II",
+          productName: "Evergreen Private Credit Fund II",
           assetClass: "PRIVATE_CREDIT",
           targetWeight: "1.000000",
           intentType: "COMMITMENT_TARGET",
@@ -44,27 +44,27 @@ describe("contract-compatible mock workflow", () => {
     expect((await platform.getInstruction(instructionId)).status).toBe("APPROVED_WITH_EXCEPTION");
 
     await operations.createLifecycleEvent(instructionId, {
-      eventType: "CAPITAL_CALL",
-      productId: "ALT-PC-2026",
+      eventType: "REDEMPTION",
+      productId: "ALT-PC-EVERGREEN-II",
       effectiveAt: new Date().toISOString(),
-      amount: "500000.00",
+      amount: "4800000.00",
       currency: "USD",
-      externalReference: "CALL-TEST-001",
+      externalReference: "RDM-TEST-001",
     });
     expect((await operations.getInstruction(instructionId)).status).toBe("IN_PROGRESS");
 
     await operations.reconcileInstruction(instructionId, {
-      productId: "ALT-PC-2026",
+      productId: "ALT-PC-EVERGREEN-II",
       asOfDate: new Date().toISOString().slice(0, 10),
-      expectedAmount: "500000.00",
-      actualAmount: "500000.00",
+      expectedAmount: "4800000.00",
+      actualAmount: "1600000.00",
       currency: "USD",
-      comment: "Matched.",
+      comment: "Gate applied; residual deferred.",
     });
 
     const completed = await operations.getInstruction(instructionId);
-    expect(completed.status).toBe("RECONCILED");
-    expect(completed.reconciliations[0]?.status).toBe("MATCHED");
+    expect(completed.status).toBe("IN_PROGRESS");
+    expect(completed.reconciliations[0]?.status).toBe("VARIANCE");
     expect((await operations.getInstructionTimeline(instructionId)).map((event) => event.eventType)).toEqual([
       "MODEL_VERSION_PUBLISHED",
       "INSTRUCTION_ACKNOWLEDGED",
