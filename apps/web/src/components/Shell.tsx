@@ -2,20 +2,21 @@ import {
   Activity,
   ArrowUpRight,
   ChevronDown,
-  FilePlus2,
-  Inbox,
-  LayoutDashboard,
+  FlaskConical,
   RotateCcw,
   ShieldCheck,
+  UsersRound,
+  Waypoints,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ParticipantContext } from "../api/domain";
 import { PARTICIPANTS } from "../api/domain";
-import type { AppView } from "../App";
+import type { AppView, ScenarioPhase } from "../App";
 
 interface ShellProps {
   activeView: AppView;
   participant: ParticipantContext;
+  scenarioPhase: ScenarioPhase;
   children: ReactNode;
   onNavigate: (view: AppView) => void;
   onParticipantChange: (participant: ParticipantContext) => void;
@@ -23,14 +24,15 @@ interface ShellProps {
 }
 
 const navigation = [
-  { id: "dashboard" as const, label: "Overview", icon: LayoutDashboard },
-  { id: "publish" as const, label: "Publish model", icon: FilePlus2 },
-  { id: "inbox" as const, label: "Instruction inbox", icon: Inbox },
+  { id: "scenario" as const, label: "Stress scenario", icon: FlaskConical },
+  { id: "perspectives" as const, label: "Participant impact", icon: UsersRound },
+  { id: "controls" as const, label: "Shared controls", icon: Waypoints },
 ];
 
 export function Shell({
   activeView,
   participant,
+  scenarioPhase,
   children,
   onNavigate,
   onParticipantChange,
@@ -47,7 +49,7 @@ export function Shell({
           </div>
           <div>
             <p className="brand-name">WIS RAIL</p>
-            <p className="brand-subtitle">OPERATIONS CONSOLE</p>
+            <p className="brand-subtitle">ALTERNATIVE CONTROL LAB</p>
           </div>
         </div>
 
@@ -55,7 +57,7 @@ export function Shell({
           <p className="nav-kicker">WORKSPACE</p>
           {navigation.map(({ id, label, icon: Icon }) => (
             <button
-              className={activeView === id || (activeView === "detail" && id === "inbox") ? "nav-item active" : "nav-item"}
+              className={activeView === id ? "nav-item active" : "nav-item"}
               key={id}
               onClick={() => onNavigate(id)}
               type="button"
@@ -69,20 +71,20 @@ export function Shell({
         <div className="rail-status">
           <div className="rail-status-heading">
             <Activity size={15} />
-            <span>Rail status</span>
+            <span>Scenario status</span>
           </div>
           <div className="rail-status-row">
             <span className="live-dot" />
-            <span>Operational</span>
+            <span>{scenarioPhase === "ready" ? "Ready to run" : scenarioPhase === "breakdown" ? "Exception open" : "Controls applied"}</span>
             <span className="status-time">just now</span>
           </div>
-          <p>Contract v0.1 · Mock adapter</p>
+          <p>Q4 redemption · Synthetic record</p>
         </div>
 
         <div className="sidebar-footer">
           <button className="reset-button" type="button" onClick={onResetDemo}>
             <RotateCcw size={14} />
-            Reset demo data
+            Reset scenario
           </button>
           <div className="security-note">
             <ShieldCheck size={15} />
@@ -94,7 +96,7 @@ export function Shell({
       <section className="workspace">
         <header className="topbar">
           <div>
-            <p className="environment-label">SHARED OPERATING RECORD</p>
+            <p className="environment-label">ALTERNATIVE INVESTMENT RESILIENCE DEMO</p>
           </div>
           <div className="topbar-actions">
             <a className="contract-link" href="https://github.com/syl2077/fintech-502-proj/blob/main/contracts/openapi.yaml" target="_blank" rel="noreferrer">
