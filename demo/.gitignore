@@ -1,0 +1,5 @@
+backend/.venv/
+backend/midpoint.db
+backend/__pycache__/
+web/node_modules/
+web/dist/
