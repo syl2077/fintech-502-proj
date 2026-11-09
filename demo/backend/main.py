@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from db import DB_PATH, LIFECYCLE_STAGES, connect, init_db, row_to_dict
+from db import DB_PATH, connect, init_db, row_to_dict
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 
@@ -112,110 +112,6 @@ def health() -> dict[str, str]:
     return {"status": "ok", "database": str(DB_PATH)}
 
 
-@app.get("/api/participants")
-def list_participants() -> list[dict]:
-    conn = connect()
-    rows = conn.execute("SELECT * FROM participants ORDER BY name").fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
-@app.get("/api/dashboard")
-def dashboard() -> dict[str, Any]:
-    conn = connect()
-    versions = conn.execute(
-        """SELECT mv.*, m.name AS model_name
-           FROM model_versions mv
-           JOIN models m ON m.id = mv.model_id
-           ORDER BY mv.effective_date DESC"""
-    ).fetchall()
-    pending_acks = conn.execute(
-        """SELECT a.*, p.name AS participant_name, mv.version_label
-           FROM acknowledgments a
-           JOIN participants p ON p.id = a.participant_id
-           JOIN model_versions mv ON mv.id = a.model_version_id
-           WHERE a.status = 'pending'"""
-    ).fetchall()
-    calendar = conn.execute(
-        """SELECT c.*, mv.version_label, m.name AS model_name
-           FROM calendar_items c
-           JOIN model_versions mv ON mv.id = c.model_version_id
-           JOIN models m ON m.id = mv.model_id
-           ORDER BY c.due_at"""
-    ).fetchall()
-    open_exceptions = conn.execute(
-        "SELECT * FROM exceptions WHERE status = 'open' ORDER BY created_at DESC"
-    ).fetchall()
-    subs = conn.execute(
-        """SELECT s.*, i.name AS investor_name, mv.version_label
-           FROM subscriptions s
-           JOIN investors i ON i.id = s.investor_id
-           JOIN model_versions mv ON mv.id = s.model_version_id
-           ORDER BY s.id"""
-    ).fetchall()
-    conn.close()
-    return {
-        "model_versions": [dict(r) for r in versions],
-        "pending_acknowledgments": [dict(r) for r in pending_acks],
-        "calendar_items": [dict(r) for r in calendar],
-        "open_exceptions": [dict(r) for r in open_exceptions],
-        "subscriptions": [dict(r) for r in subs],
-    }
-
-
-@app.get("/api/models/{model_id}")
-def get_model(model_id: str) -> dict[str, Any]:
-    conn = connect()
-    model = row_to_dict(
-        conn.execute("SELECT * FROM models WHERE id = ?", (model_id,)).fetchone()
-    )
-    if not model:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Model not found")
-    versions = conn.execute(
-        """SELECT * FROM model_versions WHERE model_id = ? ORDER BY effective_date DESC""",
-        (model_id,),
-    ).fetchall()
-    conn.close()
-    out_versions = []
-    for v in versions:
-        d = dict(v)
-        d["payload"] = json.loads(d.pop("payload_json"))
-        out_versions.append(d)
-    return {"model": model, "versions": out_versions}
-
-
-@app.get("/api/model-versions/{version_id}")
-def get_model_version(version_id: str) -> dict[str, Any]:
-    conn = connect()
-    mv = row_to_dict(
-        conn.execute(
-            "SELECT * FROM model_versions WHERE id = ?", (version_id,)
-        ).fetchone()
-    )
-    if not mv:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Model version not found")
-    mv["payload"] = json.loads(mv.pop("payload_json"))
-    acks = conn.execute(
-        """SELECT a.*, p.name AS participant_name, p.role
-           FROM acknowledgments a
-           JOIN participants p ON p.id = a.participant_id
-           WHERE a.model_version_id = ?""",
-        (version_id,),
-    ).fetchall()
-    calendar = conn.execute(
-        "SELECT * FROM calendar_items WHERE model_version_id = ? ORDER BY due_at",
-        (version_id,),
-    ).fetchall()
-    conn.close()
-    return {
-        "version": mv,
-        "acknowledgments": [dict(r) for r in acks],
-        "calendar_items": [dict(r) for r in calendar],
-    }
-
-
 @app.get("/api/ledger")
 def get_ledger(
     subscription_id: str | None = None, model_version_id: str | None = None
@@ -241,100 +137,6 @@ def get_ledger(
         d["payload"] = json.loads(d.pop("payload_json"))
         out.append(d)
     return out
-
-
-@app.get("/api/exceptions")
-def list_exceptions(status: str | None = None) -> list[dict]:
-    conn = connect()
-    if status:
-        rows = conn.execute(
-            "SELECT * FROM exceptions WHERE status = ? ORDER BY created_at DESC",
-            (status,),
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT * FROM exceptions ORDER BY created_at DESC"
-        ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
-@app.get("/api/rules")
-def rules_for_role(role: str) -> list[str]:
-    conn = connect()
-    rows = conn.execute(
-        "SELECT action FROM rules WHERE role = ? ORDER BY action", (role,)
-    ).fetchall()
-    conn.close()
-    return [r["action"] for r in rows]
-
-
-@app.get("/api/context")
-def action_context(participant_id: str) -> dict[str, Any]:
-    conn = connect()
-    p = get_participant(conn, participant_id)
-    actions = allowed_actions(conn, p["role"])
-    pending_ack = conn.execute(
-        """SELECT a.id, a.model_version_id, mv.version_label
-           FROM acknowledgments a
-           JOIN model_versions mv ON mv.id = a.model_version_id
-           WHERE a.participant_id = ? AND a.status = 'pending'""",
-        (participant_id,),
-    ).fetchall()
-    subs = conn.execute(
-        """SELECT s.id, s.lifecycle_stage, s.status, i.name AS investor_name
-           FROM subscriptions s
-           JOIN investors i ON i.id = s.investor_id
-           WHERE s.status IN ('active', 'exception')"""
-    ).fetchall()
-    open_ex = conn.execute(
-        "SELECT id, type, subscription_id FROM exceptions WHERE status = 'open'"
-    ).fetchall()
-    conn.close()
-    suggestions: list[dict[str, str]] = []
-    if "acknowledge_version" in actions and pending_ack:
-        for a in pending_ack:
-            suggestions.append(
-                {
-                    "action": "acknowledge_version",
-                    "label": f"Acknowledge {a['version_label']}",
-                    "model_version_id": a["model_version_id"],
-                }
-            )
-    if "advance_lifecycle" in actions:
-        for s in subs:
-            if s["status"] == "active" and s["lifecycle_stage"] != "transfer":
-                suggestions.append(
-                    {
-                        "action": "advance_lifecycle",
-                        "label": f"Advance {s['investor_name']} ({s['lifecycle_stage']})",
-                        "subscription_id": s["id"],
-                    }
-                )
-    if "resolve_exception" in actions:
-        for e in open_ex:
-            suggestions.append(
-                {
-                    "action": "resolve_exception",
-                    "label": f"Resolve {e['type']}",
-                    "exception_id": e["id"],
-                }
-            )
-    if "reconcile" in actions and open_ex:
-        for e in open_ex:
-            suggestions.append(
-                {
-                    "action": "reconcile",
-                    "label": f"Reconcile after {e['type']}",
-                    "exception_id": e["id"],
-                    "subscription_id": e["subscription_id"] or "",
-                }
-            )
-    return {
-        "participant": p,
-        "allowed_actions": sorted(actions),
-        "suggested_actions": suggestions,
-    }
 
 
 @app.post("/api/actions")
@@ -379,50 +181,6 @@ def perform_action(body: ActionRequest) -> dict[str, Any]:
             payload={"participant": p["name"], "note": body.note},
         )
         result["model_version_id"] = body.model_version_id
-
-    elif body.action == "advance_lifecycle":
-        if not body.subscription_id:
-            conn.close()
-            raise HTTPException(status_code=400, detail="subscription_id required")
-        sub = row_to_dict(
-            conn.execute(
-                "SELECT * FROM subscriptions WHERE id = ?", (body.subscription_id,)
-            ).fetchone()
-        )
-        if not sub:
-            conn.close()
-            raise HTTPException(status_code=404, detail="Subscription not found")
-        if sub["status"] != "active":
-            conn.close()
-            raise HTTPException(status_code=409, detail="Subscription not active")
-        idx = LIFECYCLE_STAGES.index(sub["lifecycle_stage"])
-        if idx >= len(LIFECYCLE_STAGES) - 1:
-            conn.close()
-            raise HTTPException(status_code=409, detail="Already at final stage")
-        new_stage = LIFECYCLE_STAGES[idx + 1]
-        funded = sub["funded_amount"]
-        if new_stage == "fund" and funded == 0:
-            funded = sub["commitment_amount"] * 0.4
-        conn.execute(
-            """UPDATE subscriptions SET lifecycle_stage = ?, funded_amount = ?
-               WHERE id = ?""",
-            (new_stage, funded, sub["id"]),
-        )
-        if new_stage == "transfer":
-            conn.execute(
-                "UPDATE subscriptions SET status = 'completed' WHERE id = ?",
-                (sub["id"],),
-            )
-        append_ledger(
-            conn,
-            event_type="LIFECYCLE_ADVANCED",
-            actor_participant_id=body.participant_id,
-            subscription_id=sub["id"],
-            model_version_id=sub["model_version_id"],
-            payload={"from": sub["lifecycle_stage"], "to": new_stage},
-        )
-        result["subscription_id"] = sub["id"]
-        result["new_stage"] = new_stage
 
     elif body.action == "publish_version":
         if not body.model_version_id:
@@ -535,47 +293,6 @@ def perform_action(body: ActionRequest) -> dict[str, Any]:
                 },
             )
             result["exception_id"] = ex_id
-
-    elif body.action == "raise_exception":
-        if not body.subscription_id:
-            conn.close()
-            raise HTTPException(status_code=400, detail="subscription_id required")
-        sub = row_to_dict(
-            conn.execute(
-                "SELECT * FROM subscriptions WHERE id = ?", (body.subscription_id,)
-            ).fetchone()
-        )
-        if not sub:
-            conn.close()
-            raise HTTPException(status_code=404, detail="Subscription not found")
-        ex_id = new_id("ex")
-        desc = body.note or "Exception reported through operations workflow"
-        conn.execute(
-            """INSERT INTO exceptions
-               (id, subscription_id, model_version_id, type, status, description, created_at)
-               VALUES (?, ?, ?, ?, 'open', ?, ?)""",
-            (
-                ex_id,
-                sub["id"],
-                sub["model_version_id"],
-                "MANUAL",
-                desc,
-                utc_now(),
-            ),
-        )
-        conn.execute(
-            "UPDATE subscriptions SET status = 'exception' WHERE id = ?",
-            (sub["id"],),
-        )
-        append_ledger(
-            conn,
-            event_type="EXCEPTION_RAISED",
-            actor_participant_id=body.participant_id,
-            subscription_id=sub["id"],
-            model_version_id=sub["model_version_id"],
-            payload={"exception_id": ex_id, "type": "MANUAL"},
-        )
-        result["exception_id"] = ex_id
 
     elif body.action == "resolve_exception":
         if not body.exception_id:

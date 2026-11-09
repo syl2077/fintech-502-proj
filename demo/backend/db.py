@@ -4,16 +4,6 @@ from pathlib import Path
 DB_PATH = Path(__file__).resolve().parent / "midpoint.db"
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
-LIFECYCLE_STAGES = [
-    "onboard",
-    "subscribe",
-    "fund",
-    "value",
-    "distribute",
-    "transfer",
-]
-
-
 def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
